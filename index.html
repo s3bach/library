@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Library QR Scanner</title>
+  <script src="https://unpkg.com/html5-qrcode"></script>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      text-align: center;
+      background-color: #f4f4f9;
+      padding-top: 20px;
+    }
+    #reader {
+      width: 350px;
+      margin: auto;
+      border: 2px solid #333;
+      border-radius: 8px;
+      overflow: hidden;
+      background: white;
+    }
+    .card {
+      margin-top: 20px;
+      padding: 20px;
+      border: 1px solid #ccc;
+      border-radius: 10px;
+      display: inline-block;
+      min-width: 280px;
+      background: white;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    }
+    #status-bar {
+      margin-top: 15px;
+      font-weight: bold;
+      padding-top: 10px;
+      border-top: 1px dashed #ddd;
+    }
+    .ready { color: #2ecc71; } /* Green */
+    .busy { color: #e67e22; }  /* Orange */
+  </style>
+</head>
+
+<body>
+
+<h2>📚 Library QR Scanner</h2>
+
+<div id="reader"></div>
+
+<div id="result" class="card">
+  <div id="data-display">
+    <p>Initializing camera...</p>
+  </div>
+  <div id="status-bar" class="ready">Status: Initializing</div>
+</div>
+
+<audio id="scanSound" src="https://actions.google.com/sounds/v1/cartoon/wood_plank_flicks.ogg"></audio>
+
+<script>
+  let lastScan = "";
+  let lastScanTime = 0;
+  let resetTimer; 
+
+  function onScanSuccess(decodedText) {
+    const now = Date.now();
+
+    // 1. Prevent "ghost" scans or rapid double-scanning
+    if (decodedText === lastScan && (now - lastScanTime) < 5000) {
+      return;
+    }
+
+    // Clear the auto-reset timer if a new scan comes in
+    clearTimeout(resetTimer);
+
+    lastScan = decodedText;
+    lastScanTime = now;
+
+  // Split the QR data (Assuming format: Name|ID|Course)
+    const parts = decodedText.split("|");
+    const name = parts[0] || "Unkown Name";
+    const id = parts[1] || "No ID";
+    const course = parts[2] || "No Course";
+
+    // 🔊 Play sound
+    const sound = document.getElementById("scanSound");
+    sound.currentTime = 0;
+    sound.play().catch(err => console.log("Audio blocked:", err));
+
+    // Update UI with Data
+    document.getElementById("data-display").innerHTML = `
+      <h3 style="color: #2ecc71;">✅ Check-in Successful</h3>
+      <p><strong>Name:</strong> ${name}</p>
+      <p><strong>ID:</strong> ${id}</p>
+      <p><strong>Course:</strong> ${course}</p>
+    `;
+    
+    // Update Status to Processing
+    const statusBox = document.getElementById("status-bar");
+    statusBox.innerText = "Status: Processing...";
+    statusBox.className = "busy";
+
+    // Log to Google Sheets
+    //if (typeof google !== 'undefined') {
+    //  google.script.run.logScan(name, id, course);
+    //}
+
+    // --- LOG TO GOOGLE SHEETS --- VER1
+   // if (typeof google !== 'undefined') {
+   //   google.script.run
+   //     .withSuccessHandler(() => console.log("Data saved!"))
+   //     .withFailureHandler((err) => console.error("Save failed: " + err))
+   //     .logScan(name, id, course); // Ensure these 3 variables are passed
+   // }
+  // --- LOG TO GOOGLE SHEETS ---VER2
+    if (typeof google !== 'undefined') {
+      google.script.run
+        .withSuccessHandler((res) => {
+          console.log("Server says: " + res);
+          statusBox.innerText = "Status: Data Saved! ✅";
+        })
+        .withFailureHandler((err) => {
+          console.error("Save failed: " + err);
+          statusBox.innerText = "Status: Error Saving ❌";
+        })
+        .logScan(name, id, course); 
+    } else {
+      console.warn("Google context not found. Check if you are using the Web App URL.");
+    }
+
+
+    // ⏳ WAIT 5 SECONDS -> CLEAR UI -> SET STATUS TO NEW SCAN
+    resetTimer = setTimeout(() => {
+      document.getElementById("data-display").innerHTML = "<p>Waiting for scan...</p>";
+      statusBox.innerText = "Status: New Scan";
+      statusBox.className = "ready";
+      lastScan = ""; // Clear memory so the same person can scan again if needed
+    }, 5000);
+  }
+
+  function startScanner() {
+    Html5Qrcode.getCameras()
+      .then(devices => {
+        if (devices.length === 0) {
+          document.getElementById("data-display").innerHTML = "<p style='color:red;'>❌ No camera found</p>";
+          return;
+        }
+
+        // Try to find the back camera
+        let cameraId = devices[0].id;
+        for (let i = 0; i < devices.length; i++) {
+          if (devices[i].label.toLowerCase().includes("back")) {
+            cameraId = devices[i].id;
+            break;
+          }
+        }
+
+        const html5QrCode = new Html5Qrcode("reader");
+        html5QrCode.start(
+          cameraId,
+          { fps: 10, qrbox: 250 },
+          onScanSuccess
+        ).then(() => {
+            // Initial UI state after camera is live
+            document.getElementById("data-display").innerHTML = "<p>Waiting for scan...</p>";
+            document.getElementById("status-bar").innerText = "Status: Ready";
+        }).catch(err => {
+          document.getElementById("data-display").innerHTML = "<p style='color:red;'>Camera error: " + err + "</p>";
+        });
+      })
+      .catch(err => {
+        document.getElementById("data-display").innerHTML = "<p style='color:red;'>Access denied: " + err + "</p>";
+      });
+  }
+
+  // Launch the scanner when the page loads
+  startScanner();
+</script>
+
+</body>
+</html>
