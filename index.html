@@ -42,7 +42,7 @@
 
 <body>
 
-<h2>📚 Library QR Scanner</h2>
+<h2>Library Checked-In Monitoring for Student</h2>
 
 <div id="reader"></div>
 
@@ -75,23 +75,29 @@
     lastScanTime = now;
 
   // Split the QR data (Assuming format: Name|ID|Course)
-    const parts = decodedText.split("|");
-    const name = parts[0] || "Unkown Name";
-    const id = parts[1] || "No ID";
-    const course = parts[2] || "No Course";
+  const parts = decodedText.split("|");
+  const name = parts[0] || "Unknown Name";
+  const id = parts[1] || "No ID";
+  const course = parts[2] || "No Course";
+  const level = parts[3] || "No Level";
 
-    // 🔊 Play sound
-    const sound = document.getElementById("scanSound");
-    sound.currentTime = 0;
-    sound.play().catch(err => console.log("Audio blocked:", err));
+  // 🕒 CREATE THE TIMESTAMP HERE
+  const timestamp = new Date().toLocaleString(); // Format: MM/DD/YYYY, HR:MIN:SEC
 
-    // Update UI with Data
-    document.getElementById("data-display").innerHTML = `
-      <h3 style="color: #2ecc71;">✅ Check-in Successful</h3>
-      <p><strong>Name:</strong> ${name}</p>
-      <p><strong>ID:</strong> ${id}</p>
-      <p><strong>Course:</strong> ${course}</p>
-    `;
+  // 🔊 Play sound
+  const sound = document.getElementById("scanSound");
+  sound.currentTime = 0;
+  sound.play().catch(err => console.log("Audio blocked:", err));
+
+  // Update UI with Data (Adding timestamp to the UI display too!)
+  document.getElementById("data-display").innerHTML = `
+    <h3 style="color: #2ecc71;">Check-in Successful</h3>
+    <p><strong>Name:</strong> ${name}</p>
+    <p><strong>Student ID# :</strong> ${id}</p>
+    <p><strong>Course:</strong> ${course}</p>
+    <p><strong>Level:</strong> ${level}</p>
+    <p><strong>Time:</strong> ${timestamp}</p> 
+  `;
     
     // Update Status to Processing
     const statusBox = document.getElementById("status-bar");
@@ -111,20 +117,32 @@
    //     .logScan(name, id, course); // Ensure these 3 variables are passed
    // }
   // --- LOG TO GOOGLE SHEETS ---VER2
-    if (typeof google !== 'undefined') {
-      google.script.run
-        .withSuccessHandler((res) => {
-          console.log("Server says: " + res);
-          statusBox.innerText = "Status: Data Saved! ✅";
-        })
-        .withFailureHandler((err) => {
-          console.error("Save failed: " + err);
-          statusBox.innerText = "Status: Error Saving ❌";
-        })
-        .logScan(name, id, course); 
-    } else {
-      console.warn("Google context not found. Check if you are using the Web App URL.");
-    }
+  // ⚠️ REPLACE THIS URL WITH YOUR DEPLOYED GOOGLE WEB APP URL
+  const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbyy6r9fBrwyn5MgKE4nhqLhReEEnUcV82mo_rqydiPoI6aYNWRl5V9QrmVx-YSqBOeebw/exec"; 
+
+  const payload = {
+    name: name,
+    id: id,
+    course: course,
+    level: level,
+    timestamp: timestamp
+  };
+
+  fetch(WEB_APP_URL, {
+    method: "POST",
+    mode: "no-cors", // Crucial for cross-domain requests to Google Scripts
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(payload)
+  })
+  .then(() => {
+    statusBox.innerText = "Status: Data Saved! ✅";
+  })
+  .catch((err) => {
+    console.error("Save failed: ", err);
+    statusBox.innerText = "Status: Error Saving ❌";
+  });
 
 
     // ⏳ WAIT 5 SECONDS -> CLEAR UI -> SET STATUS TO NEW SCAN
